@@ -1,0 +1,181 @@
+---
+// This navigation is intentionally separate from Header.astro.
+// All links point to existing PaperSection IDs in paper.mdx.
+const sections = [
+  { text: "Overview", href: "#abstract" },
+  { text: "Method", href: "#method-overview" },
+  { text: "Dataset", href: "#dataset" },
+  { text: "Results", href: "#qualitative-results" },
+  { text: "Citation", href: "#citation" },
+];
+---
+
+<nav class="sketchbloom-nav" aria-label="SketchBloom page navigation">
+  <div class="sketchbloom-nav__inner">
+    <a class="sketchbloom-nav__brand" href="#top" aria-label="SketchBloom — back to top">
+      SketchBloom
+    </a>
+    <div class="sketchbloom-nav__links" aria-label="Section links">
+      {sections.map(({ text, href }) => (
+        <a class="sketchbloom-nav__link" href={href} data-section-link>
+          {text}
+        </a>
+      ))}
+    </div>
+  </div>
+</nav>
+
+<script>
+  const links = Array.from(
+    document.querySelectorAll<HTMLAnchorElement>(".sketchbloom-nav [data-section-link]"),
+  );
+  const ids = links.map((link) => link.hash.slice(1));
+  const sections = ids
+    .map((id) => document.getElementById(id))
+    .filter((el): el is HTMLElement => el !== null);
+
+  function setActive(id: string) {
+    links.forEach((link) => {
+      const active = link.hash === `#${id}`;
+      link.classList.toggle("is-active", active);
+      if (active) link.setAttribute("aria-current", "location");
+      else link.removeAttribute("aria-current");
+    });
+  }
+
+  setActive(ids.includes(window.location.hash.slice(1)) ? window.location.hash.slice(1) : "abstract");
+  if ("IntersectionObserver" in window) {
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const visible = entries
+          .filter((entry) => entry.isIntersecting)
+          .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
+        if (visible.length) setActive(visible[0].target.id);
+      },
+      { rootMargin: "-80px 0px -64% 0px", threshold: 0 },
+    );
+    sections.forEach((section) => observer.observe(section));
+  }
+  window.addEventListener("hashchange", () => {
+    const id = window.location.hash.slice(1);
+    if (ids.includes(id)) setActive(id);
+  });
+</script>
+
+<style>
+  .sketchbloom-nav {
+    position: fixed;
+    z-index: 1000;
+    top: 0;
+    right: 0;
+    left: 0;
+    height: 4rem;
+    margin: 0;
+    background: rgb(255 255 255 / 94%);
+    border-bottom: 1px solid rgb(99 102 241 / 11%);
+    box-shadow: 0 2px 16px rgb(33 25 65 / 5%);
+    backdrop-filter: blur(12px);
+  }
+  .sketchbloom-nav::after {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    height: 2px;
+    content: "";
+    background: linear-gradient(90deg, #7c3aed, #d946ef 48%, #06b6d4);
+    opacity: 0.65;
+    pointer-events: none;
+  }
+  .sketchbloom-nav__inner {
+    display: flex;
+    width: min(calc(100% - 2rem), 86rem);
+    height: 100%;
+    margin: 0 auto;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1.25rem;
+  }
+  .sketchbloom-nav__brand {
+    flex: none;
+    margin: 0;
+    color: #6d28d9;
+    font-size: 1.15rem;
+    font-weight: 800;
+    line-height: 1;
+    letter-spacing: -0.03em;
+    text-decoration: none;
+  }
+  .sketchbloom-nav__brand:hover,
+  .sketchbloom-nav__brand:focus-visible {
+    color: #4c1d95;
+    text-decoration: none;
+  }
+  .sketchbloom-nav__links {
+    display: flex;
+    height: 100%;
+    align-items: center;
+    justify-content: flex-end;
+    gap: clamp(0.65rem, 1.7vw, 1.7rem);
+    overflow-x: auto;
+    overscroll-behavior-inline: contain;
+    scrollbar-width: none;
+  }
+  .sketchbloom-nav__links::-webkit-scrollbar { display: none; }
+  .sketchbloom-nav__link {
+    display: inline-flex;
+    position: relative;
+    height: 100%;
+    margin: 0;
+    flex: none;
+    align-items: center;
+    color: #52525b;
+    font-size: 0.88rem;
+    font-weight: 550;
+    line-height: 1.25;
+    text-decoration: none;
+    white-space: nowrap;
+    transition: color 160ms ease;
+  }
+  .sketchbloom-nav__link:hover,
+  .sketchbloom-nav__link.is-active {
+    color: #6d28d9;
+    text-decoration: none;
+  }
+  .sketchbloom-nav__link.is-active::before {
+    position: absolute;
+    right: 0;
+    bottom: 3px;
+    left: 0;
+    height: 2px;
+    border-radius: 2px;
+    background: #8b5cf6;
+    content: "";
+  }
+  .sketchbloom-nav a:focus-visible {
+    outline: 2px solid #7c3aed;
+    outline-offset: 2px;
+    border-radius: 3px;
+  }
+  :global([data-theme="dark"]) .sketchbloom-nav {
+    background: rgb(24 24 27 / 94%);
+    border-bottom-color: rgb(255 255 255 / 12%);
+  }
+  :global([data-theme="dark"]) .sketchbloom-nav__brand,
+  :global([data-theme="dark"]) .sketchbloom-nav__link.is-active,
+  :global([data-theme="dark"]) .sketchbloom-nav__link:hover {
+    color: #c4b5fd;
+  }
+  :global([data-theme="dark"]) .sketchbloom-nav__link {
+    color: #d4d4d8;
+  }
+  @media (max-width: 680px) {
+    .sketchbloom-nav__inner { width: calc(100% - 1.5rem); gap: 0.9rem; }
+    .sketchbloom-nav__brand { font-size: 1rem; }
+    .sketchbloom-nav__links { gap: 0.9rem; }
+    .sketchbloom-nav__link { font-size: 0.78rem; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .sketchbloom-nav__link { transition: none; }
+  }
+</style>

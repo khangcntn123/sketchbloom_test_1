@@ -1,0 +1,251 @@
+<!-- A native modal is placed in the browser top layer, above the sticky navigation. -->
+<dialog id="sb-image-dialog" class="sb-image-dialog" aria-label="Expanded research figure">
+  <div class="sb-image-dialog__toolbar">
+    <span class="sb-image-dialog__heading" id="sb-image-dialog-caption"></span>
+    <div class="sb-image-dialog__actions" aria-label="Image viewing controls">
+      <button type="button" class="sb-image-dialog__control" data-sb-zoom-out aria-label="Zoom out" title="Zoom out">−</button>
+      <button type="button" class="sb-image-dialog__control sb-image-dialog__control--text" data-sb-fit aria-label="Fit entire image" title="Fit whole image">Fit</button>
+      <button type="button" class="sb-image-dialog__control sb-image-dialog__control--text" data-sb-actual aria-label="View at 100 percent" title="View at original pixel width">100%</button>
+      <button type="button" class="sb-image-dialog__control" data-sb-zoom-in aria-label="Zoom in" title="Zoom in">+</button>
+      <button type="button" class="sb-image-dialog__control sb-image-dialog__control--close" data-sb-close aria-label="Close large image" title="Close">×</button>
+    </div>
+  </div>
+  <div class="sb-image-dialog__scroller" id="sb-image-dialog-scroller" tabindex="0" aria-label="Scrollable enlarged image; scroll or drag to inspect details">
+    <div class="sb-image-dialog__canvas">
+      <img id="sb-image-dialog-img" class="sb-image-dialog__image" alt="" draggable="false" />
+    </div>
+  </div>
+</dialog>
+
+<script is:inline>
+  (() => {
+    const dialog = document.getElementById("sb-image-dialog");
+    const largeImage = document.getElementById("sb-image-dialog-img");
+    const caption = document.getElementById("sb-image-dialog-caption");
+    const scroller = document.getElementById("sb-image-dialog-scroller");
+    if (!(dialog instanceof HTMLDialogElement) || !largeImage || !caption || !scroller) return;
+
+    let previousTrigger = null;
+    let previewWidth = 960;
+    let viewMode = "fit";
+    let displayedWidth = 0;
+    let drag = null;
+
+    const fitWidth = () => {
+      if (!largeImage.naturalWidth || !largeImage.naturalHeight) return 1;
+      const availableWidth = Math.max(180, scroller.clientWidth - 36);
+      const availableHeight = Math.max(160, scroller.clientHeight - 36);
+      return Math.min(availableWidth, availableHeight * largeImage.naturalWidth / largeImage.naturalHeight);
+    };
+
+    const setImageWidth = (nextWidth, preserveCenter = false) => {
+      if (!largeImage.naturalWidth) return;
+      const oldWidth = displayedWidth || fitWidth();
+      const centerX = scroller.scrollLeft + scroller.clientWidth / 2;
+      const centerY = scroller.scrollTop + scroller.clientHeight / 2;
+      const ratio = Math.max(0.05, nextWidth / oldWidth);
+      displayedWidth = Math.max(96, Math.min(6000, nextWidth));
+      largeImage.style.width = `${Math.round(displayedWidth)}px`;
+      largeImage.style.maxWidth = "none";
+      largeImage.style.maxHeight = "none";
+      if (preserveCenter) {
+        requestAnimationFrame(() => {
+          scroller.scrollLeft = Math.max(0, centerX * ratio - scroller.clientWidth / 2);
+          scroller.scrollTop = Math.max(0, centerY * ratio - scroller.clientHeight / 2);
+        });
+      } else {
+        scroller.scrollLeft = 0;
+        scroller.scrollTop = 0;
+      }
+    };
+
+    const setInitialZoom = () => {
+      if (!dialog.open || !largeImage.naturalWidth) return;
+      const fit = fitWidth();
+      // Tall, dense comparison grids should NOT become smaller when enlarged.
+      // Start wider than the preview and allow vertical scrolling/dragging.
+      const startingWidth = viewMode === "detail"
+        ? Math.max(fit, previewWidth * 1.5)
+        : fit;
+      setImageWidth(startingWidth);
+    };
+
+    largeImage.addEventListener("load", setInitialZoom);
+    window.addEventListener("resize", () => {
+      if (!dialog.open || !largeImage.naturalWidth) return;
+      // Keep detail figures enlarged on resize; fit smaller figures.
+      if (viewMode === "fit") setImageWidth(fitWidth());
+      else setImageWidth(Math.max(fitWidth(), Math.min(displayedWidth, 3000)), true);
+    });
+
+    document.addEventListener("click", (event) => {
+      const trigger = event.target instanceof Element
+        ? event.target.closest("[data-sb-figure-src]")
+        : null;
+      if (!trigger) return;
+      event.preventDefault();
+      const src = trigger.getAttribute("data-sb-figure-src");
+      if (!src) return;
+      previousTrigger = trigger;
+      viewMode = trigger.getAttribute("data-sb-figure-view") || "fit";
+      previewWidth = trigger.querySelector("img")?.getBoundingClientRect().width || 960;
+      caption.textContent = trigger.getAttribute("data-sb-figure-caption") || "Expanded research figure";
+      largeImage.alt = trigger.getAttribute("data-sb-figure-alt") || "Expanded research figure";
+      displayedWidth = 0;
+      largeImage.style.width = "auto";
+      largeImage.src = src;
+      dialog.showModal();
+      document.body.classList.add("sb-image-dialog-open");
+      if (largeImage.complete && largeImage.naturalWidth) setInitialZoom();
+    });
+
+    dialog.querySelector("[data-sb-zoom-in]")?.addEventListener("click", () => setImageWidth((displayedWidth || fitWidth()) * 1.3, true));
+    dialog.querySelector("[data-sb-zoom-out]")?.addEventListener("click", () => setImageWidth((displayedWidth || fitWidth()) / 1.3, true));
+    dialog.querySelector("[data-sb-fit]")?.addEventListener("click", () => setImageWidth(fitWidth()));
+    dialog.querySelector("[data-sb-actual]")?.addEventListener("click", () => setImageWidth(largeImage.naturalWidth, true));
+    dialog.querySelector("[data-sb-close]")?.addEventListener("click", () => dialog.close());
+
+    // Every gray area outside the actual image/interactive controls dismisses the modal.
+    dialog.addEventListener("click", (event) => {
+      if (!(event.target instanceof Element)) return;
+      if (event.target.closest(".sb-image-dialog__image, .sb-image-dialog__actions")) return;
+      dialog.close();
+    });
+
+    // Dragging a zoomed-in image allows inspection of dense figures without
+    // requiring a precision trackpad. Native scrolling also remains enabled.
+    largeImage.addEventListener("pointerdown", (event) => {
+      if (event.button !== 0 || !dialog.open) return;
+      drag = { pointerId: event.pointerId, x: event.clientX, y: event.clientY,
+        scrollLeft: scroller.scrollLeft, scrollTop: scroller.scrollTop };
+      largeImage.setPointerCapture(event.pointerId);
+    });
+    largeImage.addEventListener("pointermove", (event) => {
+      if (!drag || drag.pointerId !== event.pointerId) return;
+      scroller.scrollLeft = drag.scrollLeft - (event.clientX - drag.x);
+      scroller.scrollTop = drag.scrollTop - (event.clientY - drag.y);
+    });
+    const stopDrag = () => { drag = null; };
+    largeImage.addEventListener("pointerup", stopDrag);
+    largeImage.addEventListener("pointercancel", stopDrag);
+    largeImage.addEventListener("lostpointercapture", stopDrag);
+
+    dialog.addEventListener("close", () => {
+      document.body.classList.remove("sb-image-dialog-open");
+      largeImage.removeAttribute("src");
+      largeImage.removeAttribute("style");
+      largeImage.alt = "";
+      caption.textContent = "";
+      displayedWidth = 0;
+      drag = null;
+      if (previousTrigger && previousTrigger.isConnected) previousTrigger.focus();
+      previousTrigger = null;
+    });
+  })();
+</script>
+
+<style is:global>
+  body.sb-image-dialog-open .sketchbloom-nav { visibility: hidden !important; }
+
+  .sb-image-dialog {
+    position: fixed;
+    inset: 0;
+    box-sizing: border-box;
+    width: 100vw;
+    height: 100vh;
+    height: 100dvh;
+    max-width: none;
+    max-height: none;
+    margin: 0;
+    padding: 0;
+    border: none;
+    overflow: hidden;
+    color: #fff;
+    background: #303744;
+  }
+  .sb-image-dialog:not([open]) { display: none; }
+  .sb-image-dialog[open] { display: flex; flex-direction: column; }
+  .sb-image-dialog::backdrop { background: rgba(29, 37, 50, 0.86); }
+  .sb-image-dialog__toolbar {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    min-height: 54px;
+    padding: 6px clamp(12px, 2vw, 30px);
+    color: #e2e8f0;
+    background: #303744;
+  }
+  .sb-image-dialog__heading {
+    overflow: hidden;
+    font-size: 0.95rem;
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .sb-image-dialog__actions { display: flex; gap: 6px; flex: 0 0 auto; align-items: center; }
+  .sb-image-dialog__control {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+    min-width: 38px;
+    height: 38px;
+    padding: 0 8px;
+    border: 1px solid #677181;
+    border-radius: 8px;
+    background: #434d5c;
+    color: #fff;
+    font-size: 1.35rem;
+    line-height: 1;
+    cursor: pointer;
+  }
+  .sb-image-dialog__control:hover { background: #606b7b; }
+  .sb-image-dialog__control:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+  .sb-image-dialog__control--text { font-size: 0.87rem; font-weight: 600; }
+  .sb-image-dialog__control--close { background: #172131; border-color: #172131; font-size: 1.5rem; }
+
+  .sb-image-dialog__scroller {
+    flex: 1 1 auto;
+    min-height: 0;
+    min-width: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+    padding: clamp(10px, 1.4vw, 24px);
+    scrollbar-color: #8c96a6 #374151;
+    scroll-behavior: auto;
+  }
+  .sb-image-dialog__canvas {
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+    box-sizing: border-box;
+    width: max-content;
+    min-width: 100%;
+    min-height: 100%;
+    margin: 0 auto;
+  }
+  .sb-image-dialog__image {
+    display: block;
+    flex: 0 0 auto;
+    width: auto;
+    height: auto;
+    max-width: none;
+    max-height: none;
+    border-radius: 5px;
+    background: white;
+    box-shadow: 0 10px 36px rgba(0, 0, 0, 0.22);
+    cursor: grab;
+    user-select: none;
+    -webkit-user-drag: none;
+  }
+  .sb-image-dialog__image:active { cursor: grabbing; }
+  @media (max-width: 720px) {
+    .sb-image-dialog__toolbar { min-height: 50px; padding: 6px; gap: 5px; }
+    .sb-image-dialog__heading { display: none; }
+    .sb-image-dialog__actions { justify-content: center; width: 100%; }
+    .sb-image-dialog__control { min-width: 38px; height: 36px; }
+    .sb-image-dialog__scroller { padding: 8px; }
+  }
+</style>

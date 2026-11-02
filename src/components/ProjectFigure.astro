@@ -1,0 +1,132 @@
+---
+/** The normal figure uses a restrained preview width. ImageLightbox handles the large view. */
+interface Props {
+  src: string | { src: string; width?: number; height?: number };
+  alt: string;
+  number: number;
+  title: string;
+  description: string;
+  priority?: boolean;
+  variant?: "default" | "hero";
+}
+
+const {
+  src,
+  alt,
+  number,
+  title,
+  description,
+  priority = false,
+  variant = "default",
+} = Astro.props;
+
+const imageUrl = typeof src === "string" ? src : src.src;
+const imageWidth = typeof src === "string" ? undefined : src.width;
+const imageHeight = typeof src === "string" ? undefined : src.height;
+---
+
+<figure class:list={["sb-figure", { "sb-figure--hero": variant === "hero" }]}>
+  <button
+    type="button"
+    class="sb-figure__trigger"
+    data-sb-figure-src={imageUrl}
+    data-sb-figure-alt={alt}
+    data-sb-figure-caption={`Fig. ${number}. ${title}.`}
+    data-sb-figure-view={number >= 3 ? "detail" : "fit"}
+    aria-label={`Enlarge Fig. ${number}: ${title}`}
+    title="View larger image"
+  >
+    <img
+      class="sb-figure__image"
+      src={imageUrl}
+      alt={alt}
+      width={imageWidth}
+      height={imageHeight}
+      loading={priority ? "eager" : "lazy"}
+      decoding="async"
+    />
+  </button>
+  <figcaption class="sb-figure__caption">
+    <span class="sb-figure__label">Fig. {number}.</span>{" "}
+    <strong class="sb-figure__title">{title}.</strong>{" "}
+    <span class="sb-figure__description">{description}</span>
+  </figcaption>
+</figure>
+
+<style is:global>
+  /* Keep the normal figure smaller than its full-screen lightbox version. */
+  .sb-figure {
+    --sb-preview-width: 960px;
+    width: 100%;
+    max-width: 100%;
+    margin: 0 auto 0.85rem;
+  }
+  .sb-figure--hero { --sb-preview-width: 1120px; }
+
+  .sb-figure__trigger {
+    display: block;
+    width: 100%;
+    max-width: var(--sb-preview-width);
+    margin: 0 auto;
+    padding: 0;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    cursor: zoom-in;
+    text-align: center;
+  }
+  .sb-figure__image {
+    display: block;
+    width: 100%;
+    height: auto;
+    border-radius: 8px;
+    background: white;
+    object-fit: contain;
+    box-shadow: 0 5px 16px rgb(15 23 42 / 5%);
+    transition: box-shadow 150ms ease;
+  }
+  .sb-figure__trigger:hover .sb-figure__image {
+    box-shadow: 0 9px 23px rgb(15 23 42 / 10%);
+  }
+  .sb-figure__trigger:focus-visible {
+    outline: 2px solid #7c3aed;
+    outline-offset: 5px;
+  }
+
+  /* Academic-paper style: one compact, centered Fig. n. caption. */
+  .sb-figure__caption {
+    box-sizing: border-box;
+    width: min(100%, 59rem);
+    margin: 0.7rem auto 0;
+    padding: 0 0.7rem;
+    color: #475569;
+    font-size: clamp(0.91rem, 1.2vw, 1.02rem);
+    font-weight: 400;
+    line-height: 1.6;
+    text-align: center;
+    text-wrap: pretty;
+  }
+  .sb-figure__label {
+    color: #6d28d9;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+  .sb-figure__title {
+    color: #1f2937;
+    font-weight: 700;
+  }
+  .sb-figure__description { color: #475569; }
+
+  @media (max-width: 720px) {
+    .sb-figure { margin-bottom: 0.8rem; }
+    .sb-figure__caption {
+      margin-top: 0.55rem;
+      padding: 0 0.25rem;
+      font-size: 0.92rem;
+      line-height: 1.55;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .sb-figure__image { transition: none; }
+  }
+</style>
